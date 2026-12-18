@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Мой прогресс</title>
+<meta name="description" content="Список задач с прогрессом. Смотреть может любой, редактировать только владелец.">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #000;
+    --card-border: #232323;
+    --text: #fff;
+    --muted: #8a8a8e;
+    --faint: #5c5c60;
+    --track: #262626;
+    --ring: #3a3a3c;
+    --green: #4caf50;
+    --line: #1f1f1f;
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+  *, *::before, *::after { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, Arial, sans-serif;
+    min-height: 100vh; display: flex; justify-content: center; padding: 20px 14px 40px;
+    -webkit-font-smoothing: antialiased;
+  }
+  #app { width: 100%; max-width: 520px; }
+  .card { border: 2px solid var(--card-border); border-radius: 34px; padding: 30px 26px 24px; background: #000; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .title, .title-input {
+    font-size: 28px; font-weight: 700; letter-spacing: -0.02em; margin: 0; color: var(--text);
+    background: transparent; border: 0; outline: none; padding: 0; min-width: 0; width: 100%; font-family: inherit;
+  }
+  .count { font-size: 44px; font-weight: 700; color: var(--green); letter-spacing: -0.03em; white-space: nowrap; line-height: 1; }
+  .bar { height: 14px; border-radius: 999px; background: var(--track); margin-top: 26px; overflow: hidden; }
+  .fill { height: 100%; width: 0; background: var(--green); border-radius: 999px; transition: width .4s ease; }
+  .pct { color: var(--muted); font-size: 16px; margin: 20px 0 22px; }
+  .list { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 10px 0; }
+  .row { display: flex; align-items: center; gap: 16px; padding: 14px 4px; min-height: 66px; }
+  .check {
+    flex: none; width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--ring);
+    background: transparent; padding: 0; display: grid; place-items: center; cursor: default; transition: background .2s, border-color .2s;
+  }
+  .editable .check { cursor: pointer; }
+  .check svg { width: 16px; height: 16px; opacity: 0; transition: opacity .2s; }
+  .done .check { background: var(--green); border-color: var(--green); }
+  .done .check svg { opacity: 1; }
+  .text, .text-input {
+    flex: 1; min-width: 0; font-size: 20px; font-weight: 500; letter-spacing: -0.01em; color: var(--text);
+    background: transparent; border: 0; outline: none; padding: 4px 0; font-family: inherit; overflow-wrap: anywhere;
+  }
+  .done .text, .done .text-input { color: var(--faint); text-decoration: line-through; text-decoration-color: var(--faint); }
+  .num { flex: none; font-size: 15px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 22px; text-align: right; }
+  .del {
+    flex: none; width: 30px; height: 30px; border-radius: 50%; border: 0; background: #1a1a1a; color: var(--muted);
+    font-size: 18px; line-height: 1; cursor: pointer; display: grid; place-items: center; padding: 0;
+  }
+  .del:hover { background: #2a2a2a; color: #fff; }
+  .add { display: flex; gap: 10px; margin-top: 18px; }
+  .add input {
+    flex: 1; min-width: 0; height: 50px; border-radius: 16px; border: 1px solid var(--card-border); background: #0c0c0c;
+    color: var(--text); font-size: 17px; padding: 0 16px; outline: none; font-family: inherit;
+  }
+  .add input:focus { border-color: var(--green); }
+  .add button {
+    flex: none; height: 50px; padding: 0 20px; border-radius: 16px; border: 0; background: var(--green); color: #fff;
+    font-size: 17px; font-weight: 600; cursor: pointer; font-family: inherit;
+  }
+  .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 22px; gap: 12px; color: var(--muted); font-size: 16px; }
+  .reset { background: none; border: 0; color: var(--muted); font-size: 22px; font-weight: 500; cursor: pointer; padding: 6px 4px; font-family: inherit; }
+  .reset.armed { color: #ff6b6b; }
+  .login { background: none; border: 0; color: var(--muted); font-size: 16px; font-weight: 500; cursor: pointer; padding: 6px 4px; font-family: inherit; text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
+  .status { text-align: center; color: var(--faint); font-size: 13px; min-height: 18px; margin-top: 12px; }
+  .signout { background: none; border: 0; color: var(--muted); font-size: 13px; cursor: pointer; padding: 0 4px; font-family: inherit; text-decoration: underline; }
+  .empty { color: var(--faint); text-align: center; padding: 26px 0; font-size: 17px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {
+  getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut, onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {
+  getFirestore, collection, doc, onSnapshot, query, orderBy, addDoc, setDoc, updateDoc,
+  deleteDoc, writeBatch, getDoc, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+/* ============================================================
+   НАСТРОЙКА: впишите свои значения (см. инструкцию)
+   ============================================================ */
+const OWNER_EMAIL = "ВАШ_EMAIL@gmail.com"; // Google-аккаунт владельца (тот же, что в правилах Firestore)
+
+const firebaseConfig = {
+  apiKey: "ВСТАВЬТЕ_apiKey",
+  authDomain: "ВСТАВЬТЕ_authDomain",
+  projectId: "ВСТАВЬТЕ_projectId",
+  storageBucket: "ВСТАВЬТЕ_storageBucket",
+  messagingSenderId: "ВСТАВЬТЕ_messagingSenderId",
+  appId: "ВСТАВЬТЕ_appId"
+};
+/* ============================================================ */
+
+var DEFAULT_TITLE = "Мой прогресс";
+var DEFAULTS = [
+  "Задонатить на скин в Roblox",
+  "Купить лицензию Lemon",
+  "Подарить подарок Дашке",
+  "Купить VPN-роутер",
+  "Купить Telegram Premium",
+  "Заказать карту",
+  "Купить подарок Саве",
+  "Купить подарок Толянчику"
+].map(function (t, i) { return { id: "t" + (i + 1), text: t, done: false, order: i + 1 }; });
+
+var configured = !/ВСТАВЬТЕ/.test(JSON.stringify(firebaseConfig));
+var db = null, auth = null, tasksCol = null, cfgRef = null;
+
+var cfg = { exists: false, title: DEFAULT_TITLE };
+var items = [];
+var loadedTasks = false, loadedCfg = false;
+var user = null;
+var resetTimer = null, resetArmed = false;
+var statusText = "";
+var dirty = false;
+var addValue = "";
+var seeding = false;
+var app = document.getElementById("app");
+
+var CHECK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+function el(tag, cls, text) {
+  var n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+function pad(n) { return (n < 10 ? "0" : "") + n; }
+
+function isOwner() {
+  return !!(user && user.email && user.emailVerified &&
+    user.email.toLowerCase() === OWNER_EMAIL.toLowerCase());
+}
+function canEdit() { return isOwner() && cfg.exists && !seeding; }
+function currentItems() { return cfg.exists ? items : DEFAULTS; }
+function currentTitle() { return cfg.exists ? cfg.title : DEFAULT_TITLE; }
+
+function isEditingField() {
+  var a = document.activeElement;
+  return !!(a && app.contains(a) && a.tagName === "INPUT" && (a.classList.contains("text-input") || a.classList.contains("title-input")));
+}
+
+function render() {
+  if (isEditingField()) { dirty = true; return refreshLive(); }
+  dirty = false;
+
+  var addFocused = document.activeElement && document.activeElement.id === "addInput";
+  app.textContent = "";
+
+  var list_items = currentItems();
+  var editable = canEdit();
+  var total = list_items.length;
+  var done = list_items.filter(function (i) { return i.done; }).length;
+  var pct = total ? Math.round(done / total * 100) : 0;
+
+  var card = el("div", "card" + (editable ? " editable" : ""));
+
+  var head = el("div", "head");
+  if (editable) {
+    var ti = el("input", "title-input");
+    ti.value = currentTitle(); ti.maxLength = 60; ti.setAttribute("aria-label", "Заголовок");
+    ti.addEventListener("change", function () {
+      run(setDoc(cfgRef, { title: ti.value.trim() || DEFAULT_TITLE }, { merge: true }));
+    });
+    ti.addEventListener("keydown", function (e) { if (e.key === "Enter") ti.blur(); });
+    head.appendChild(ti);
+  } else {
+    head.appendChild(el("h1", "title", currentTitle()));
+  }
+  head.appendChild(el("div", "count", done + "/" + total));
+  card.appendChild(head);
+
+  var bar = el("div", "bar");
+  var fill = el("div", "fill");
+  fill.style.width = pct + "%";
+  bar.appendChild(fill);
+  card.appendChild(bar);
+  card.appendChild(el("div", "pct", pct + "% выполнено"));
+
+  var list = el("div", "list");
+  if (!(loadedTasks && loadedCfg) && configured) list.appendChild(el("div", "empty", "Загрузка…"));
+  else if (!total) list.appendChild(el("div", "empty", "Пока задач нет"));
+  if (loadedTasks && loadedCfg || !configured) {
+    list_items.forEach(function (it, idx) {
+      var row = el("div", "row" + (it.done ? " done" : ""));
+      var cb = el("button", "check");
+      cb.type = "button";
+      cb.innerHTML = CHECK_SVG;
+      cb.setAttribute("aria-label", it.done ? "Выполнено" : "Не выполнено");
+      if (editable) {
+        cb.addEventListener("click", function () {
+          run(updateDoc(doc(db, "tasks", it.id), { done: !it.done }));
+        });
+      } else {
+        cb.disabled = true;
+      }
+      row.appendChild(cb);
+
+      if (editable) {
+        var inp = el("input", "text-input");
+        inp.value = it.text; inp.maxLength = 200; inp.setAttribute("aria-label", "Текст задачи");
+        inp.addEventListener("change", function () {
+          var v = inp.value.trim();
+          if (!v) { inp.value = it.text; return; }
+          run(updateDoc(doc(db, "tasks", it.id), { text: v }));
+        });
+        inp.addEventListener("keydown", function (e) { if (e.key === "Enter") inp.blur(); });
+        row.appendChild(inp);
+        var del = el("button", "del", "×");
+        del.type = "button"; del.setAttribute("aria-label", "Удалить задачу");
+        del.addEventListener("click", function () { run(deleteDoc(doc(db, "tasks", it.id))); });
+        row.appendChild(del);
+      } else {
+        row.appendChild(el("div", "text", it.text));
+      }
+      row.appendChild(el("div", "num", pad(idx + 1)));
+      list.appendChild(row);
+    });
+  }
+  card.appendChild(list);
+
+  if (editable) {
+    var add = el("form", "add");
+    var ai = el("input"); ai.type = "text"; ai.id = "addInput"; ai.placeholder = "Новая задача"; ai.maxLength = 200;
+    ai.setAttribute("aria-label", "Новая задача");
+    ai.value = addValue;
+    ai.addEventListener("input", function () { addValue = ai.value; });
+    var ab = el("button", null, "Добавить"); ab.type = "submit";
+    add.appendChild(ai); add.appendChild(ab);
+    add.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var v = ai.value.trim();
+      if (!v) return;
+      var maxOrder = items.reduce(function (m, x) { return Math.max(m, x.order || 0); }, 0);
+      addValue = ""; ai.value = "";
+      run(addDoc(tasksCol, { text: v, done: false, order: maxOrder + 1, createdAt: serverTimestamp() }));
+    });
+    card.appendChild(add);
+    if (addFocused) setTimeout(function () { ai.focus(); }, 0);
+  }
+
+  var foot = el("div", "foot");
+  foot.appendChild(el("span", null, editable ? "Отмечай выполненные задания" : "Только просмотр"));
+  if (editable) {
+    var rb = el("button", "reset" + (resetArmed ? " armed" : ""), resetArmed ? "Точно?" : "Сбросить");
+    rb.type = "button";
+    rb.addEventListener("click", function () {
+      if (!resetArmed) {
+        resetArmed = true; render();
+        clearTimeout(resetTimer);
+        resetTimer = setTimeout(function () { resetArmed = false; render(); }, 3000);
+        return;
+      }
+      clearTimeout(resetTimer); resetArmed = false;
+      var batch = writeBatch(db);
+      items.forEach(function (i) { if (i.done) batch.update(doc(db, "tasks", i.id), { done: false }); });
+      run(batch.commit());
+      render();
+    });
+    foot.appendChild(rb);
+  } else if (configured && !user) {
+    var lb = el("button", "login", "Войти");
+    lb.type = "button";
+    lb.addEventListener("click", login);
+    foot.appendChild(lb);
+  }
+  card.appendChild(foot);
+  app.appendChild(card);
+
+  var st = el("div", "status");
+  var stText = el("span", null, statusText);
+  stText.id = "statusText";
+  st.appendChild(stText);
+  if (user) {
+    var so = el("button", "signout", "Выйти");
+    so.type = "button";
+    so.addEventListener("click", function () { signOut(auth); });
+    st.appendChild(so);
+  }
+  app.appendChild(st);
+}
+
+/* обновляет счётчик и статус, не трогая поле, в котором сейчас печатают */
+function refreshLive() {
+  var list_items = currentItems();
+  var total = list_items.length;
+  var done = list_items.filter(function (i) { return i.done; }).length;
+  var pct = total ? Math.round(done / total * 100) : 0;
+  var c = app.querySelector(".count"); if (c) c.textContent = done + "/" + total;
+  var f = app.querySelector(".fill"); if (f) f.style.width = pct + "%";
+  var p = app.querySelector(".pct"); if (p) p.textContent = pct + "% выполнено";
+  var st = document.getElementById("statusText"); if (st) st.textContent = statusText;
+}
+
+document.addEventListener("focusout", function () {
+  if (!dirty) return;
+  setTimeout(function () { if (!isEditingField()) render(); }, 350);
+});
+
+function setStatus(t) {
+  statusText = t;
+  var st = document.getElementById("statusText");
+  if (st) st.textContent = t;
+}
+
+function run(promise) {
+  return Promise.resolve(promise).catch(function (e) {
+    console.error(e);
+    var denied = e && e.code === "permission-denied";
+    setStatus(denied ? "Нет прав на изменение" : "Не удалось сохранить, проверь соединение");
+  });
+}
+
+async function login() {
+  var provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  try {
+    await signInWithPopup(auth, provider);
+  } catch (e) {
+    if (e && (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment")) {
+      try { await signInWithRedirect(auth, provider); } catch (e2) { setStatus("Не удалось войти"); render(); }
+    } else if (e && e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") {
+      console.error(e);
+      setStatus("Не удалось войти: " + (e.code || "ошибка"));
+      render();
+    }
+  }
+}
+
+/* первый вход владельца: создаём исходные 8 задач, если база ещё пустая */
+async function seedIfNeeded() {
+  try {
+    var snap = await getDoc(cfgRef);
+    if (snap.exists()) return;
+    seeding = true; render();
+    var batch = writeBatch(db);
+    batch.set(cfgRef, { title: DEFAULT_TITLE, seeded: true });
+    DEFAULTS.forEach(function (d) {
+      batch.set(doc(db, "tasks", d.id), { text: d.text, done: false, order: d.order, createdAt: serverTimestamp() });
+    });
+    await batch.commit();
+  } catch (e) {
+    console.error(e);
+    setStatus("Не удалось создать начальные задачи");
+  } finally {
+    seeding = false; render();
+  }
+}
+
+function start() {
+  if (!configured) {
+    loadedTasks = loadedCfg = true;
+    statusText = "Firebase не настроен: заполните firebaseConfig в файле";
+    render();
+    return;
+  }
+  var fbApp = initializeApp(firebaseConfig);
+  auth = getAuth(fbApp);
+  db = getFirestore(fbApp);
+  tasksCol = collection(db, "tasks");
+  cfgRef = doc(db, "meta", "config");
+
+  render();
+
+  onSnapshot(query(tasksCol, orderBy("order")), function (snap) {
+    items = snap.docs.map(function (d) {
+      var x = d.data();
+      return { id: d.id, text: String(x.text || ""), done: !!x.done, order: x.order || 0 };
+    });
+    loadedTasks = true;
+    render();
+  }, function (e) {
+    console.error(e);
+    loadedTasks = true;
+    setStatus("Не удалось загрузить задачи");
+    render();
+  });
+
+  onSnapshot(cfgRef, function (snap) {
+    cfg.exists = snap.exists();
+    cfg.title = (snap.exists() && snap.data().title) || DEFAULT_TITLE;
+    loadedCfg = true;
+    render();
+  }, function (e) {
+    console.error(e);
+    loadedCfg = true;
+    setStatus("Не удалось загрузить данные");
+    render();
+  });
+
+  onAuthStateChanged(auth, function (u) {
+    user = u;
+    resetArmed = false;
+    if (u && !isOwner()) {
+      statusText = "Аккаунт " + (u.email || "") + " не является владельцем: только просмотр";
+    } else if (statusText.indexOf("не является владельцем") !== -1 || statusText.indexOf("Не удалось войти") === 0) {
+      statusText = "";
+    }
+    render();
+    if (isOwner()) seedIfNeeded();
+  });
+}
+
+start();
+</script>
+</body>
+</html>
